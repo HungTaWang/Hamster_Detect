@@ -1,14 +1,26 @@
 # Dependencies
 node_modules/
 
-# Build output (built by GitHub Actions on deploy)
+# Build output
 dist/
 dist-ssr/
 *.local
 
-# Logs
+# Cache & coverage
+.vite/
+coverage/
+.eslintcache
+
+# Scratch / logs
+scratch/
+.taste-skill/
 *.log
 npm-debug.log*
+
+# Environment
+.env
+.env.*
+!.env.example
 
 # Editor / OS
 .vscode/*

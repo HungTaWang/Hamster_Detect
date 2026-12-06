@@ -1,14 +1,31 @@
 {
-  "name": "koala-expression",
+  "name": "hamster-detect",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
+  "description": "Browser-based real-time 3D hand gesture recognition using MediaPipe Tasks Vision that maps gestures to hamster memes.",
   "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/HungTaWang/Hamster_Detect.git"
+  },
   "scripts": {
     "dev": "vite",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint . --max-warnings 0",
+    "test": "vitest run",
     "build": "vite build",
+    "check": "npm run format:check && npm run lint && npm test && npm run build",
     "preview": "vite preview"
   },
   "devDependencies": {
-    "vite": "^5.0.0"
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.8",
+    "globals": "^17.4.0",
+    "prettier": "^3.8.1",
+    "vite": "^5.0.0",
+    "vitest": "^3.2.4"
   }
 }
