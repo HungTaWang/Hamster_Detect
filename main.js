@@ -26,7 +26,7 @@ let lastVideoTime = -1;
 let currentKey = '';
 let stableKey = '';
 let stableCount = 0;
-const STABLE_FRAMES = 4;
+const STABLE_FRAMES = 3;
 
 // ─── 錯誤顯示 ───────────────────────────────────────────────
 function showError(msg) {
@@ -285,7 +285,7 @@ function predictWebcam() {
 
         if (gestureKey && GESTURE_MAP[gestureKey]) {
           handLabel.innerText = GESTURE_MAP[gestureKey].label.split('→')[0].trim();
-          badgeHand.classList.add('active-hand');
+          badgeHand.classList.toggle('active-hand', gestureKey !== 'unknown');
         }
         // 即時更新 Debug 面板（顯示第一隻手的手指狀態）
         updateDebug(allFingers[0], gestureKey, numHands);

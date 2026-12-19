@@ -21,8 +21,11 @@ export function detectPalmOrBack(landmarks, handedness) {
   return cross > 0 ? 'palm' : 'back';
 }
 
-function dist(p1, p2) {
-  return Math.hypot(p1.x - p2.x, p1.y - p2.y);
+function dist3D(p1, p2) {
+  const dx = p1.x - p2.x;
+  const dy = p1.y - p2.y;
+  const dz = (p1.z ?? 0) - (p2.z ?? 0);
+  return Math.hypot(dx, dy, dz);
 }
 
 // 手掌中心（拇指展開判斷用）
@@ -31,17 +34,19 @@ function palmCenter(lm) {
   return {
     x: ids.reduce((s, i) => s + lm[i].x, 0) / ids.length,
     y: ids.reduce((s, i) => s + lm[i].y, 0) / ids.length,
+    z: ids.reduce((s, i) => s + (lm[i].z ?? 0), 0) / ids.length,
   };
 }
 
 /**
- * Compute per-finger extension booleans using 3D joint angle cosines.
+ * Compute per-finger extension booleans using 3D joint angle cosines and reach ratios.
  * @param {Array<{x: number, y: number, z?: number}>} landmarks - 21 MediaPipe hand landmarks.
  * @returns {{thumbUp: boolean, indexUp: boolean, middleUp: boolean, ringUp: boolean, pinkyUp: boolean, _raw: object}}
  */
 export function getFingerStates(landmarks) {
   const L = landmarks;
   const palm = palmCenter(L);
+  const wrist = L[0];
 
   // a─b─c 三點在 b 的夾角餘弦值（內積法）―含 z 軸（真實 3D 角度）
   //   cos = -1 → 180°（完全伸直）  cos =  0 → 90°（直角彎曲）  cos = 1 → 0°（完全反折）
@@ -60,26 +65,30 @@ export function getFingerStates(landmarks) {
     return mag > 1e-6 ? dot / mag : 1;
   }
 
-  // 四指伸直判斷：
-  //   PIP 關節（第一道彎）夾角 > 120°  → jCos < -0.5
-  //   DIP 關節（第二道彎）夾角 > 90°   → jCos < 0
+  function isFingerExtended(mcp, pip, dip, tip) {
+    const cosPIP = jCos(mcp, pip, dip);
+    const cosDIP = jCos(pip, dip, tip);
+    // 放寬微彎容許度（PIP > ~110° 且 DIP > ~81°），同時要求指尖確實伸離手腕，避免握拳誤判
+    const extendedReach = dist3D(wrist, L[tip]) > dist3D(wrist, L[mcp]) * 1.15;
+    return cosPIP < -0.35 && cosDIP < 0.15 && extendedReach;
+  }
+
   const iPIP = jCos(5, 6, 7);
-  const iDIP = jCos(6, 7, 8);
   const mPIP = jCos(9, 10, 11);
-  const mDIP = jCos(10, 11, 12);
   const rPIP = jCos(13, 14, 15);
-  const rDIP = jCos(14, 15, 16);
   const pPIP = jCos(17, 18, 19);
-  const pDIP = jCos(18, 19, 20);
   const tIP = jCos(2, 3, 4);
 
-  const indexUp = iPIP < -0.5 && iDIP < 0;
-  const middleUp = mPIP < -0.5 && mDIP < 0;
-  const ringUp = rPIP < -0.5 && rDIP < 0;
-  const pinkyUp = pPIP < -0.5 && pDIP < 0;
+  const indexUp = isFingerExtended(5, 6, 7, 8);
+  const middleUp = isFingerExtended(9, 10, 11, 12);
+  const ringUp = isFingerExtended(13, 14, 15, 16);
+  const pinkyUp = isFingerExtended(17, 18, 19, 20);
 
-  // 拇指伸直：IP 關節夾角 > 120° 且指尖 (4) 比 MCP (2) 更遠離手掌中心
-  const thumbUp = tIP < -0.5 && dist(L[4], palm) > dist(L[2], palm) * 1.05;
+  // 拇指伸直：採用 3D 距離避免側向或朝向鏡頭時 2D 距離縮水失準
+  // IP 關節不顯著彎曲，且指尖離手掌中心與小指根部比 MCP 更遠
+  const thumbOutPalm = dist3D(L[4], palm) > dist3D(L[2], palm) * 1.12;
+  const thumbOutPinky = dist3D(L[4], L[17]) > dist3D(L[2], L[17]) * 1.05;
+  const thumbUp = tIP < -0.35 && thumbOutPalm && thumbOutPinky;
 
   return {
     thumbUp,
@@ -100,6 +109,25 @@ export function countFingers(f) {
   return [f.thumbUp, f.indexUp, f.middleUp, f.ringUp, f.pinkyUp].filter(Boolean).length;
 }
 
+function isVictoryHand(f) {
+  return f.indexUp && f.middleUp && !f.ringUp && !f.pinkyUp;
+}
+
+function isThumbsUpHand(f) {
+  return f.thumbUp && !f.indexUp && !f.middleUp && !f.ringUp && !f.pinkyUp;
+}
+
+function isPointingHand(f) {
+  return f.indexUp && !f.middleUp && !f.ringUp && !f.pinkyUp;
+}
+
+function isOpenHand(f) {
+  const count = countFingers(f);
+  if (count >= 4) return true;
+  // 張開手掌時拇指或小指偶爾微收，若三根長指同時伸直仍視為張開手勢
+  return (f.indexUp && f.middleUp && f.ringUp) || (f.middleUp && f.ringUp && f.pinkyUp);
+}
+
 /**
  * Classify single-hand or two-hand gestures into a meme key.
  * @param {object} fingers - Finger state of the primary hand.
@@ -110,8 +138,6 @@ export function countFingers(f) {
  * @returns {string} Gesture key matching GESTURE_MAP.
  */
 export function classifyGesture(fingers, numHands, allFingers, allHandedness, allLandmarks) {
-  const { thumbUp, indexUp, middleUp, ringUp, pinkyUp } = fingers;
-
   // 雙手手勢
   if (numHands === 2 && allFingers && allFingers.length === 2) {
     const f1 = allFingers[0];
@@ -119,44 +145,42 @@ export function classifyGesture(fingers, numHands, allFingers, allHandedness, al
     const c1 = countFingers(f1);
     const c2 = countFingers(f2);
 
-    if (
-      f1.indexUp &&
-      f1.middleUp &&
-      !f1.ringUp &&
-      !f1.pinkyUp &&
-      f2.indexUp &&
-      f2.middleUp &&
-      !f2.ringUp &&
-      !f2.pinkyUp
-    ) {
-      return 'double_victory';
-    }
-    if (f1.thumbUp && c1 <= 2 && f2.thumbUp && c2 <= 2) return 'double_thumbsup';
-    if (c1 >= 4 && c2 >= 4) return 'double_open';
+    if (isVictoryHand(f1) && isVictoryHand(f2)) return 'double_victory';
+    if (isThumbsUpHand(f1) && isThumbsUpHand(f2)) return 'double_thumbsup';
     if (c1 === 0 && c2 === 0) return 'double_fist';
 
-    const side1 = detectPalmOrBack(allLandmarks[0], allHandedness[0]);
-    const side2 = detectPalmOrBack(allLandmarks[1], allHandedness[1]);
-    if ((side1 === 'palm' && side2 === 'back') || (side1 === 'back' && side2 === 'palm')) {
-      return 'two_hands_sides';
+    if (allLandmarks && allLandmarks.length === 2 && allHandedness && allHandedness.length === 2) {
+      const side1 = detectPalmOrBack(allLandmarks[0], allHandedness[0]);
+      const side2 = detectPalmOrBack(allLandmarks[1], allHandedness[1]);
+      // 雙手同時張開但一正一反時優先判定為愛心（比對 double_open 前先檢查方向差異）
+      if (
+        isOpenHand(f1) &&
+        isOpenHand(f2) &&
+        ((side1 === 'palm' && side2 === 'back') || (side1 === 'back' && side2 === 'palm'))
+      ) {
+        return 'two_hands_sides';
+      }
     }
+
+    if (isOpenHand(f1) && isOpenHand(f2)) return 'double_open';
 
     return 'unknown';
   }
 
   // 單手手勢
-  const side =
-    allLandmarks && allLandmarks[0] ? detectPalmOrBack(allLandmarks[0], allHandedness[0]) : 'palm';
-
   const count = countFingers(fingers);
   if (count === 0) return 'fist';
+  if (isThumbsUpHand(fingers)) return 'thumbsup';
+  if (isVictoryHand(fingers)) return 'victory';
+  if (isPointingHand(fingers)) return 'pointing';
 
-  // 比讚：大拇指伸直，其餘四指（含食指）均彎曲
-  if (thumbUp && !indexUp && !middleUp && !ringUp && !pinkyUp) return 'thumbsup';
-  if (indexUp && middleUp && !ringUp && !pinkyUp) return 'victory';
-  if (indexUp && !middleUp && !ringUp && !pinkyUp) return 'pointing';
-  if (count >= 4) return side === 'back' ? 'open_back' : 'open_palm';
-  if (count === 3) return 'three';
+  if (isOpenHand(fingers)) {
+    const side =
+      allLandmarks && allLandmarks[0] && allHandedness && allHandedness[0]
+        ? detectPalmOrBack(allLandmarks[0], allHandedness[0])
+        : 'palm';
+    return side === 'back' ? 'open_back' : 'open_palm';
+  }
 
   return 'unknown';
 }
@@ -176,6 +200,5 @@ export const GESTURE_MAP = {
   open_palm: { img: './assets/wait.jpg', label: '🖐️ 鼠鼠嗨！' },
   open_back: { img: './assets/shy.jpg', label: '🫲 鼠鼠害羞' },
   fist: { img: './assets/chef.jpg', label: '✊ 料理鼠王' },
-  three: { img: './assets/confuse.jpg', label: '❓ 鼠鼠困惑...' },
   unknown: { img: './assets/confuse.jpg', label: '❓ 鼠鼠困惑...' },
 };
