@@ -19,7 +19,7 @@ export default [
     },
   },
   {
-    files: ['tests/**/*.{js,mjs}'],
+    files: ['tests/**/*.{js,mjs}', 'vite.config.js'],
     languageOptions: {
       globals: {
         ...globals.node,

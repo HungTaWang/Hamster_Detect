@@ -67,7 +67,7 @@ flowchart TD
 
 - `index.html`、`main.js`、`style.css` — 頁面結構、攝影機串流、骨架繪製與畫面更新。
 - `src/gesture.js` — 純函式 3D 手勢幾何運算、手心／手背判斷、手勢分類與 `GESTURE_MAP`。
-- `public/assets/` — 12 張對應不同手勢的倉鼠圖片（建置時會一併複製到 `dist/assets/`）。
+- `assets/` — 12 張對應不同手勢的倉鼠圖片（由 `vite.config.js` 複製到 `dist/assets/`，亦支援直接靜態提供）。
 - `tests/gesture.test.js` — Vitest 單元測試（幾何演算法、手勢分類與資源路徑檢查）。
 
 ## 手勢對照

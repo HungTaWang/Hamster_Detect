@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Moved the 12 hamster meme images from `assets/` to `public/assets/` so Vite copies all gesture images into `dist/assets/` for production and GitHub Pages builds.
+- Added a Vite build plugin in `vite.config.js` to copy all 12 hamster images from `assets/` to `dist/assets/`, keeping both direct `main` branch serving and GitHub Actions `dist/` deployments working.
 
 ### Added
 

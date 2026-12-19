@@ -200,14 +200,14 @@ describe('gesture map', () => {
   it('maps every gesture entry to an existing asset image', () => {
     for (const [key, entry] of Object.entries(GESTURE_MAP)) {
       expect(entry.label.trim().length, `missing label for ${key}`).toBeGreaterThan(0);
-      const assetPath = path.resolve(process.cwd(), 'public', entry.img);
+      const assetPath = path.resolve(process.cwd(), entry.img);
       expect(fs.existsSync(assetPath), `missing asset for ${key}: ${entry.img}`).toBe(true);
     }
   });
 
   it('uses every hamster image at least once', () => {
     const used = new Set(Object.values(GESTURE_MAP).map((e) => path.basename(e.img)));
-    const files = fs.readdirSync(path.resolve(process.cwd(), 'public/assets'));
+    const files = fs.readdirSync(path.resolve(process.cwd(), 'assets'));
     for (const file of files) {
       expect(used.has(file), `${file} is not reachable by any gesture`).toBe(true);
     }
