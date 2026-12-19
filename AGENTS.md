@@ -12,7 +12,7 @@
 
 - `index.html`、`main.js`、`style.css`：頁面進入點、攝影機串流、骨架繪製與 UI 更新
 - `src/gesture.js`：純函式手勢幾何運算（3D 關節夾角、外積手心／手背判斷、手勢分類與 `GESTURE_MAP`）
-- `assets/`：12 張倉鼠迷因對應圖片
+- `public/assets/`：12 張倉鼠迷因對應圖片
 - `tests/gesture.test.js`：Vitest 單元測試（幾何邏輯、手勢分類與資源存在檢查）
 
 ## 3. 常用與驗證指令
@@ -26,4 +26,4 @@ npm.cmd run check
 ## 4. 注意事項與禁止改動
 
 - `vite.config.js` 的 `base: '/Hamster_Detect/'` 為 GitHub Pages 部署路徑，請勿移除。
-- `assets/` 內的圖片檔名需與 `src/gesture.js` 的 `GESTURE_MAP` 及 `index.html` 一致。
+- `public/assets/` 內的圖片檔名需與 `src/gesture.js` 的 `GESTURE_MAP` 及 `index.html` 一致。

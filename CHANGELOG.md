@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Moved the 12 hamster meme images from `assets/` to `public/assets/` so Vite copies all gesture images into `dist/assets/` for production and GitHub Pages builds.
+
 ### Added
 
 - Workspace standard tooling: Prettier, ESLint, Vitest unit tests (`tests/gesture.test.js`), `.nvmrc`, `commitlint.config.mjs`, `lefthook.yml`, `LICENSE`, `AGENTS.md`, and `README.zh-TW.md`.

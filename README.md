@@ -67,7 +67,7 @@ flowchart TD
 
 - `index.html`, `main.js`, `style.css` — Page layout, webcam setup, skeleton rendering, and DOM updates.
 - `src/gesture.js` — Pure 3D gesture geometry, handedness-aware palm/back detection, gesture classifier, and `GESTURE_MAP`.
-- `assets/` — 12 hamster meme images mapped to gestures.
+- `public/assets/` — 12 hamster meme images mapped to gestures and copied to `dist/assets/`.
 - `tests/gesture.test.js` — Vitest unit tests for geometry helpers, gesture classification, and asset integrity.
 
 ## Tech Stack

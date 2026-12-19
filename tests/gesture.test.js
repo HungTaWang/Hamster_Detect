@@ -90,7 +90,7 @@ describe('gesture geometry & classification', () => {
   it('maps every gesture entry to an existing asset image', () => {
     for (const [key, entry] of Object.entries(GESTURE_MAP)) {
       expect(entry.label.trim().length, `missing label for ${key}`).toBeGreaterThan(0);
-      const assetPath = path.resolve(process.cwd(), entry.img);
+      const assetPath = path.resolve(process.cwd(), 'public', entry.img);
       expect(fs.existsSync(assetPath), `missing asset for ${key}: ${entry.img}`).toBe(true);
     }
   });
