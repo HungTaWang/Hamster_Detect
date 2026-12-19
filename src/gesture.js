@@ -1,5 +1,9 @@
 /**
  * Pure 3D hand-gesture geometry and classification helpers.
+ *
+ * Each gesture key maps to one hamster meme image (see GESTURE_MAP). The rules follow the hand
+ * pose that the hamster actually shows in each picture; `unknown` (confuse.jpg) is only returned
+ * when no rule matches.
  */
 
 /**
@@ -21,11 +25,13 @@ export function detectPalmOrBack(landmarks, handedness) {
   return cross > 0 ? 'palm' : 'back';
 }
 
+function dist2D(p1, p2) {
+  return Math.hypot(p1.x - p2.x, p1.y - p2.y);
+}
+
 function dist3D(p1, p2) {
-  const dx = p1.x - p2.x;
-  const dy = p1.y - p2.y;
   const dz = (p1.z ?? 0) - (p2.z ?? 0);
-  return Math.hypot(dx, dy, dz);
+  return Math.hypot(p1.x - p2.x, p1.y - p2.y, dz);
 }
 
 // 手掌中心（拇指展開判斷用）
@@ -36,6 +42,11 @@ function palmCenter(lm) {
     y: ids.reduce((s, i) => s + lm[i].y, 0) / ids.length,
     z: ids.reduce((s, i) => s + (lm[i].z ?? 0), 0) / ids.length,
   };
+}
+
+// 手的大小基準（手腕到中指根部），讓「兩手靠近」「指尖相碰」與手離鏡頭遠近無關
+function handScale(lm) {
+  return dist2D(lm[0], lm[9]) || 1e-6;
 }
 
 /**
@@ -117,15 +128,30 @@ function isThumbsUpHand(f) {
   return f.thumbUp && !f.indexUp && !f.middleUp && !f.ringUp && !f.pinkyUp;
 }
 
-function isPointingHand(f) {
-  return f.indexUp && !f.middleUp && !f.ringUp && !f.pinkyUp;
-}
-
 function isOpenHand(f) {
-  const count = countFingers(f);
-  if (count >= 4) return true;
+  if (countFingers(f) >= 4) return true;
   // 張開手掌時拇指或小指偶爾微收，若三根長指同時伸直仍視為張開手勢
   return (f.indexUp && f.middleUp && f.ringUp) || (f.middleUp && f.ringUp && f.pinkyUp);
+}
+
+// 單手比心（拇指與食指指尖相碰，其餘三指收起）
+function isFingerHeart(f, lm) {
+  if (!f.indexUp || f.middleUp || f.ringUp || f.pinkyUp) return false;
+  return dist2D(lm[4], lm[8]) < handScale(lm) * 0.45;
+}
+
+// 手指朝上（合十、雙手舉起時手指方向）
+function isUpright(lm) {
+  return lm[12].y < lm[0].y - handScale(lm) * 0.5;
+}
+
+// 雙手比心：兩手拇指指尖相碰、食指指尖相碰（各手伸直的手指不超過 2 根，排除合十與握拳）
+function isTwoHandHeart(lm1, lm2, f1, f2) {
+  const c1 = countFingers(f1);
+  const c2 = countFingers(f2);
+  if (c1 > 2 || c2 > 2 || c1 + c2 === 0) return false;
+  const s = (handScale(lm1) + handScale(lm2)) / 2;
+  return dist2D(lm1[4], lm2[4]) < s * 0.8 && dist2D(lm1[8], lm2[8]) < s * 0.8;
 }
 
 /**
@@ -144,61 +170,74 @@ export function classifyGesture(fingers, numHands, allFingers, allHandedness, al
     const f2 = allFingers[1];
     const c1 = countFingers(f1);
     const c2 = countFingers(f2);
+    const hasLandmarks = allLandmarks && allLandmarks.length === 2;
 
     if (isVictoryHand(f1) && isVictoryHand(f2)) return 'double_victory';
     if (isThumbsUpHand(f1) && isThumbsUpHand(f2)) return 'double_thumbsup';
-    if (c1 === 0 && c2 === 0) return 'double_fist';
 
-    if (allLandmarks && allLandmarks.length === 2 && allHandedness && allHandedness.length === 2) {
-      const side1 = detectPalmOrBack(allLandmarks[0], allHandedness[0]);
-      const side2 = detectPalmOrBack(allLandmarks[1], allHandedness[1]);
-      // 雙手同時張開但一正一反時優先判定為愛心（比對 double_open 前先檢查方向差異）
-      if (
-        isOpenHand(f1) &&
-        isOpenHand(f2) &&
-        ((side1 === 'palm' && side2 === 'back') || (side1 === 'back' && side2 === 'palm'))
-      ) {
-        return 'two_hands_sides';
+    // 兩手相對位置（以手大小為單位）；沒有座標時視為「分開」
+    let together = false;
+    if (hasLandmarks) {
+      const [lm1, lm2] = allLandmarks;
+      const gap =
+        dist2D(palmCenter(lm1), palmCenter(lm2)) / ((handScale(lm1) + handScale(lm2)) / 2);
+      together = gap < 1.7;
+
+      if (isTwoHandHeart(lm1, lm2, f1, f2)) return 'heart';
+      if (together && isOpenHand(f1) && isOpenHand(f2) && isUpright(lm1) && isUpright(lm2)) {
+        return 'prayer';
       }
     }
 
-    if (isOpenHand(f1) && isOpenHand(f2)) return 'double_open';
+    if (c1 === 0 && c2 === 0) return together ? 'double_fist_clasp' : 'double_fist';
+    if (!together && isOpenHand(f1) && isOpenHand(f2)) return 'double_open';
 
     return 'unknown';
   }
 
   // 單手手勢
-  const count = countFingers(fingers);
-  if (count === 0) return 'fist';
+  const lm = allLandmarks && allLandmarks[0];
+  if (lm && isFingerHeart(fingers, lm)) return 'heart';
+  if (countFingers(fingers) === 0) return 'fist';
   if (isThumbsUpHand(fingers)) return 'thumbsup';
-  if (isVictoryHand(fingers)) return 'victory';
-  if (isPointingHand(fingers)) return 'pointing';
-
-  if (isOpenHand(fingers)) {
+  if (isVictoryHand(fingers)) {
     const side =
-      allLandmarks && allLandmarks[0] && allHandedness && allHandedness[0]
-        ? detectPalmOrBack(allLandmarks[0], allHandedness[0])
-        : 'palm';
-    return side === 'back' ? 'open_back' : 'open_palm';
+      lm && allHandedness && allHandedness[0] ? detectPalmOrBack(lm, allHandedness[0]) : 'palm';
+    return side === 'back' ? 'victory_back' : 'victory';
   }
+  if (isOpenHand(fingers)) return 'open_palm';
 
   return 'unknown';
 }
 
 /**
  * Mapping from gesture key to hamster meme image path and display label.
+ * Every entry follows the pose shown in its image.
  */
 export const GESTURE_MAP = {
-  double_victory: { img: './assets/double_ya.jpg', label: '✌️棒鼠鼠' },
-  double_thumbsup: { img: './assets/cheers.jpg', label: '👍鼠鼠歡呼！' },
-  double_open: { img: './assets/scared.jpg', label: '🖐️鼠鼠嚇到！' },
-  double_fist: { img: './assets/angry.jpg', label: '✊氣氣鼠！' },
-  two_hands_sides: { img: './assets/heart.jpg', label: '🤲 鼠鼠的愛' },
+  // ya.jpg：單手比 YA（手心朝前）
   victory: { img: './assets/ya.jpg', label: '✌️ 鼠鼠手收' },
-  thumbsup: { img: './assets/haha.jpg', label: '👍 開心鼠鼠' },
-  pointing: { img: './assets/cool.png', label: '☝️ 酷鼠鼠！' },
+  // cool.png：舉手比 V，手背朝前
+  victory_back: { img: './assets/cool.png', label: '😎 酷鼠鼠！' },
+  // double_ya.jpg：雙手比 YA
+  double_victory: { img: './assets/double_ya.jpg', label: '✌️ 棒鼠鼠' },
+  // cheers.jpg：雙手豎大拇指（單手比讚也用最接近的這張）
+  thumbsup: { img: './assets/cheers.jpg', label: '👍 鼠鼠歡呼！' },
+  double_thumbsup: { img: './assets/cheers.jpg', label: '👍 鼠鼠歡呼！' },
+  // wait.jpg：舉起手掌張開打招呼
   open_palm: { img: './assets/wait.jpg', label: '🖐️ 鼠鼠嗨！' },
-  open_back: { img: './assets/shy.jpg', label: '🫲 鼠鼠害羞' },
+  // chef.jpg：爪子握著湯匙
   fist: { img: './assets/chef.jpg', label: '✊ 料理鼠王' },
+  // angry.jpg：兩個小拳頭分開在胸前
+  double_fist: { img: './assets/angry.jpg', label: '😠 氣氣鼠！' },
+  // scared.jpg：兩個拳頭緊緊貼在胸前
+  double_fist_clasp: { img: './assets/scared.jpg', label: '😨 鼠鼠嚇到！' },
+  // shy.jpg：雙手合在嘴邊
+  prayer: { img: './assets/shy.jpg', label: '🙏 鼠鼠害羞' },
+  // heart.jpg：手比愛心
+  heart: { img: './assets/heart.jpg', label: '💖 鼠鼠的愛' },
+  // haha.jpg：張大嘴尖叫，對應雙手高舉張開
+  double_open: { img: './assets/haha.jpg', label: '🙌 鼠鼠尖叫！' },
+  // confuse.jpg：沒有任何規則符合時才使用
   unknown: { img: './assets/confuse.jpg', label: '❓ 鼠鼠困惑...' },
 };

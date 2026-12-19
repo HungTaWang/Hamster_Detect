@@ -70,6 +70,25 @@ flowchart TD
 - `public/assets/` — 12 張對應不同手勢的倉鼠圖片（建置時會一併複製到 `dist/assets/`）。
 - `tests/gesture.test.js` — Vitest 單元測試（幾何演算法、手勢分類與資源路徑檢查）。
 
+## 手勢對照
+
+每張倉鼠圖片都對應圖片中倉鼠實際比的動作；沒有任何手勢符合時才會顯示 `confuse.jpg`。
+
+| 你的手勢                             | 圖片            |
+| ------------------------------------ | --------------- |
+| 單手張開                             | `wait.jpg`      |
+| 握拳                                 | `chef.jpg`      |
+| 比讚（單手或雙手）                   | `cheers.jpg`    |
+| 手心朝前比 YA                        | `ya.jpg`        |
+| 手背朝前比 YA                        | `cool.png`      |
+| 雙手比 YA                            | `double_ya.jpg` |
+| 拇指碰食指指尖，或雙手拇指與食指相碰 | `heart.jpg`     |
+| 雙手合十、手指朝上                   | `shy.jpg`       |
+| 兩個拳頭分開                         | `angry.jpg`     |
+| 兩個拳頭貼在一起                     | `scared.jpg`    |
+| 雙手張開高舉、分開                   | `haha.jpg`      |
+| 其他                                 | `confuse.jpg`   |
+
 ## 技術棧
 
 | 層級           | 技術                   | 版本                  |

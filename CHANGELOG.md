@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Reworked gesture rules so every hamster image matches the pose it shows: added palms-together (`shy.jpg`), clasped fists (`scared.jpg`), heart (`heart.jpg`) and back-of-hand peace sign (`cool.png`); thumbs-up now uses `cheers.jpg`; removed the pointing and open-back rules that matched no image.
+
 ### Fixed
 
 - Moved the 12 hamster meme images from `assets/` to `public/assets/` so Vite copies all gesture images into `dist/assets/` for production and GitHub Pages builds.

@@ -47,95 +47,169 @@ function extendThumb(lm, { zDepth = -0.15 } = {}) {
   lm[4] = { x: 0.22, y: 0.5, z: zDepth };
 }
 
-describe('gesture geometry & classification', () => {
-  it('detects palm vs back accurately for mirrored front-camera handedness', () => {
+function openHand() {
+  const lm = createBaseLandmarks();
+  for (const root of [5, 9, 13, 17]) extendFinger(lm, root);
+  return lm;
+}
+
+function victoryHand() {
+  const lm = createBaseLandmarks();
+  extendFinger(lm, 5, { zTilt: -0.18 });
+  extendFinger(lm, 9, { zTilt: -0.18 });
+  return lm;
+}
+
+/** Mirror a hand around x = 0.5 so the pair touches like two hands brought together. */
+function mirror(lm) {
+  return lm.map((p) => ({ ...p, x: 1 - p.x }));
+}
+
+function shiftX(lm, dx) {
+  return lm.map((p) => ({ ...p, x: p.x + dx }));
+}
+
+/** Run the full pipeline (finger states -> classifier) the same way main.js does. */
+function classify(hands, handedness = ['Left', 'Right']) {
+  const fingers = hands.map((lm) => getFingerStates(lm));
+  return classifyGesture(fingers[0], hands.length, fingers, handedness, hands);
+}
+
+describe('palm / back detection', () => {
+  it('detects palm vs back for mirrored front-camera handedness', () => {
     const lm = createBaseLandmarks();
     expect(detectPalmOrBack(lm, 'Left')).toBe('back');
     expect(detectPalmOrBack(lm, 'Right')).toBe('palm');
   });
+});
 
-  it('recognizes extended fingers and thumbs-up in 3D space without false triggers on fists', () => {
-    const fistLm = createBaseLandmarks();
-    const fistStates = getFingerStates(fistLm);
-    expect(countFingers(fistStates)).toBe(0);
-    expect(classifyGesture(fistStates, 1, [fistStates], ['Left'], [fistLm])).toBe('fist');
-
-    const thumbLm = createBaseLandmarks();
-    extendThumb(thumbLm, { zDepth: -0.22 });
-    const thumbStates = getFingerStates(thumbLm);
-    expect(thumbStates.thumbUp).toBe(true);
-    expect(countFingers(thumbStates)).toBe(1);
-    expect(classifyGesture(thumbStates, 1, [thumbStates], ['Left'], [thumbLm])).toBe('thumbsup');
-
-    const victoryLm = createBaseLandmarks();
-    extendFinger(victoryLm, 5, { zTilt: -0.18 });
-    extendFinger(victoryLm, 9, { zTilt: -0.18 });
-    const victoryStates = getFingerStates(victoryLm);
-    expect(victoryStates.indexUp).toBe(true);
-    expect(victoryStates.middleUp).toBe(true);
-    expect(countFingers(victoryStates)).toBe(2);
-    expect(classifyGesture(victoryStates, 1, [victoryStates], ['Left'], [victoryLm])).toBe(
-      'victory',
-    );
+describe('finger state detection', () => {
+  it('does not report extended fingers for a fist', () => {
+    const states = getFingerStates(createBaseLandmarks());
+    expect(countFingers(states)).toBe(0);
   });
 
-  it('classifies open hands cleanly and reserves unknown (confuse.jpg) for genuinely unmatched poses', () => {
-    const palmLm = createBaseLandmarks();
-    extendFinger(palmLm, 5);
-    extendFinger(palmLm, 9);
-    extendFinger(palmLm, 13);
-    const partialOpen = getFingerStates(palmLm);
-    expect(classifyGesture(partialOpen, 1, [partialOpen], ['Right'], [palmLm])).toBe('open_palm');
-    expect(classifyGesture(partialOpen, 1, [partialOpen], ['Left'], [palmLm])).toBe('open_back');
-
-    // Genuinely unmapped single-hand pose (pinky-only) -> unknown (confuse.jpg)
-    const pinkyOnly = {
-      thumbUp: false,
-      indexUp: false,
-      middleUp: false,
-      ringUp: false,
-      pinkyUp: true,
-    };
-    expect(classifyGesture(pinkyOnly, 1)).toBe('unknown');
-
-    // Two hands: matching pairs vs mismatched poses
-    const fist = { thumbUp: false, indexUp: false, middleUp: false, ringUp: false, pinkyUp: false };
-    const victory = {
-      thumbUp: false,
-      indexUp: true,
-      middleUp: true,
-      ringUp: false,
-      pinkyUp: false,
-    };
-    const thumbsUp = {
-      thumbUp: true,
-      indexUp: false,
-      middleUp: false,
-      ringUp: false,
-      pinkyUp: false,
-    };
-    const open = { thumbUp: true, indexUp: true, middleUp: true, ringUp: true, pinkyUp: true };
-
-    expect(classifyGesture(victory, 2, [victory, victory])).toBe('double_victory');
-    expect(classifyGesture(thumbsUp, 2, [thumbsUp, thumbsUp])).toBe('double_thumbsup');
-    expect(classifyGesture(open, 2, [open, open])).toBe('double_open');
-    expect(classifyGesture(fist, 2, [fist, fist])).toBe('double_fist');
-    expect(classifyGesture(victory, 2, [victory, thumbsUp])).toBe('unknown');
-    // Closed fists facing opposite directions should stay double_fist, not two_hands_sides
-    expect(classifyGesture(fist, 2, [fist, fist], ['Left', 'Right'], [palmLm, palmLm])).toBe(
-      'double_fist',
-    );
-    // Open hands facing opposite directions match two_hands_sides (heart)
-    expect(classifyGesture(open, 2, [open, open], ['Left', 'Right'], [palmLm, palmLm])).toBe(
-      'two_hands_sides',
-    );
+  it('detects a 3D thumbs-up pointing toward the camera', () => {
+    const lm = createBaseLandmarks();
+    extendThumb(lm, { zDepth: -0.22 });
+    const states = getFingerStates(lm);
+    expect(states.thumbUp).toBe(true);
+    expect(countFingers(states)).toBe(1);
   });
 
+  it('detects index and middle fingers tilted toward the camera', () => {
+    const states = getFingerStates(victoryHand());
+    expect(states.indexUp).toBe(true);
+    expect(states.middleUp).toBe(true);
+    expect(states.ringUp).toBe(false);
+    expect(states.pinkyUp).toBe(false);
+  });
+});
+
+describe('single-hand gestures follow the hamster images', () => {
+  it('fist -> chef.jpg', () => {
+    expect(classify([createBaseLandmarks()])).toBe('fist');
+  });
+
+  it('thumbs-up -> cheers.jpg (the only thumbs-up hamster)', () => {
+    const lm = createBaseLandmarks();
+    extendThumb(lm, { zDepth: -0.22 });
+    const key = classify([lm]);
+    expect(key).toBe('thumbsup');
+    expect(GESTURE_MAP[key].img).toBe('./assets/cheers.jpg');
+  });
+
+  it('peace sign with palm facing the camera -> ya.jpg, back of hand -> cool.png', () => {
+    const lm = victoryHand();
+    expect(classify([lm], ['Right'])).toBe('victory');
+    expect(classify([lm], ['Left'])).toBe('victory_back');
+    expect(GESTURE_MAP.victory.img).toBe('./assets/ya.jpg');
+    expect(GESTURE_MAP.victory_back.img).toBe('./assets/cool.png');
+  });
+
+  it('open hand (palm or back, even with a tucked thumb/pinky) -> wait.jpg', () => {
+    const lm = createBaseLandmarks();
+    extendFinger(lm, 5);
+    extendFinger(lm, 9);
+    extendFinger(lm, 13);
+    expect(classify([lm], ['Right'])).toBe('open_palm');
+    expect(classify([lm], ['Left'])).toBe('open_palm');
+    expect(classify([openHand()])).toBe('open_palm');
+  });
+
+  it('finger heart (thumb touches index fingertip) -> heart.jpg', () => {
+    const lm = createBaseLandmarks();
+    extendFinger(lm, 5);
+    lm[4] = { x: 0.42, y: 0.21, z: 0 };
+    expect(classify([lm])).toBe('heart');
+  });
+
+  it('gestures with no matching hamster fall back to confuse.jpg', () => {
+    const pointing = createBaseLandmarks();
+    extendFinger(pointing, 5);
+    expect(classify([pointing])).toBe('unknown');
+
+    const pinkyOnly = createBaseLandmarks();
+    extendFinger(pinkyOnly, 17);
+    expect(classify([pinkyOnly])).toBe('unknown');
+    expect(GESTURE_MAP.unknown.img).toBe('./assets/confuse.jpg');
+  });
+});
+
+describe('two-hand gestures follow the hamster images', () => {
+  it('both hands peace sign -> double_ya.jpg', () => {
+    const a = victoryHand();
+    expect(classify([a, shiftX(a, 0.9)])).toBe('double_victory');
+  });
+
+  it('both hands thumbs-up -> cheers.jpg', () => {
+    const a = createBaseLandmarks();
+    extendThumb(a, { zDepth: -0.22 });
+    expect(classify([a, shiftX(a, 0.9)])).toBe('double_thumbsup');
+  });
+
+  it('two fists apart -> angry.jpg, two fists pressed together -> scared.jpg', () => {
+    const fist = createBaseLandmarks();
+    expect(classify([fist, shiftX(fist, 0.9)])).toBe('double_fist');
+    expect(classify([fist, shiftX(fist, 0.25)])).toBe('double_fist_clasp');
+  });
+
+  it('palms together with fingers up -> shy.jpg', () => {
+    const hand = openHand();
+    expect(classify([hand, mirror(hand)])).toBe('prayer');
+  });
+
+  it('both open hands raised apart -> haha.jpg', () => {
+    const hand = openHand();
+    expect(classify([hand, shiftX(hand, 0.9)])).toBe('double_open');
+  });
+
+  it('two hands whose thumb tips and index tips touch -> heart.jpg', () => {
+    const hand = createBaseLandmarks();
+    extendFinger(hand, 5);
+    expect(classify([hand, mirror(hand)])).toBe('heart');
+  });
+
+  it('mismatched hands fall back to confuse.jpg', () => {
+    const fist = createBaseLandmarks();
+    expect(classify([victoryHand(), shiftX(fist, 0.9)])).toBe('unknown');
+  });
+});
+
+describe('gesture map', () => {
   it('maps every gesture entry to an existing asset image', () => {
     for (const [key, entry] of Object.entries(GESTURE_MAP)) {
       expect(entry.label.trim().length, `missing label for ${key}`).toBeGreaterThan(0);
       const assetPath = path.resolve(process.cwd(), 'public', entry.img);
       expect(fs.existsSync(assetPath), `missing asset for ${key}: ${entry.img}`).toBe(true);
+    }
+  });
+
+  it('uses every hamster image at least once', () => {
+    const used = new Set(Object.values(GESTURE_MAP).map((e) => path.basename(e.img)));
+    const files = fs.readdirSync(path.resolve(process.cwd(), 'public/assets'));
+    for (const file of files) {
+      expect(used.has(file), `${file} is not reachable by any gesture`).toBe(true);
     }
   });
 });

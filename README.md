@@ -70,6 +70,25 @@ flowchart TD
 - `public/assets/` — 12 hamster meme images mapped to gestures and copied to `dist/assets/`.
 - `tests/gesture.test.js` — Vitest unit tests for geometry helpers, gesture classification, and asset integrity.
 
+## Gestures
+
+Each hamster image is triggered by the pose the hamster shows in that image. If nothing matches, `confuse.jpg` is shown.
+
+| Your hand                                                                      | Image           |
+| ------------------------------------------------------------------------------ | --------------- |
+| Open hand                                                                      | `wait.jpg`      |
+| Fist                                                                           | `chef.jpg`      |
+| Thumbs-up (one or both hands)                                                  | `cheers.jpg`    |
+| Peace sign, palm facing the camera                                             | `ya.jpg`        |
+| Peace sign, back of hand facing the camera                                     | `cool.png`      |
+| Peace sign with both hands                                                     | `double_ya.jpg` |
+| Thumb touching index fingertip, or two hands touching thumbs and index fingers | `heart.jpg`     |
+| Palms together, fingers up                                                     | `shy.jpg`       |
+| Two fists apart                                                                | `angry.jpg`     |
+| Two fists pressed together                                                     | `scared.jpg`    |
+| Both open hands raised apart                                                   | `haha.jpg`      |
+| Anything else                                                                  | `confuse.jpg`   |
+
 ## Tech Stack
 
 | Layer                | Technology             | Version               |
