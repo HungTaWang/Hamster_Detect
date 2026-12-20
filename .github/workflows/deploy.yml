@@ -30,7 +30,7 @@ jobs:
       # Ensure every deployed build passes the full check suite (includes build)
       - run: npm run check
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: ./dist
 
